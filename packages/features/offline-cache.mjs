@@ -45,24 +45,24 @@ export function createPublicAssetCache({scope, appId, version, assets, storage =
       (!response.headers.get('vary') || /^accept-encoding$/i.test(response.headers.get('vary').trim()));
   }
   async function read(url) {
-    if (revoked.has(url)) return undefined;
+    if (revoked.get(url)?.blocked) return undefined;
     try {
       const cached = await (await storage.open(cacheName)).match(url);
-      return !revoked.has(url) && usable(cached) ? cached : undefined;
+      return !revoked.get(url)?.blocked && usable(cached) ? cached : undefined;
     } catch { return undefined; }
   }
   async function network(url) {
     // Public static bytes only: do not forward cookies, authorization, or redirects.
     const response = await fetcher(url, {credentials: 'omit', redirect: 'error', cache: 'no-store'});
     if ([401, 403, 404, 410].includes(response.status)) {
-      revoked.set(url, Symbol());
+      revoked.set(url, {blocked: true});
       await mutate(url, async () => { await (await storage.open(cacheName)).delete(url); });
     } else if (usable(response)) {
       const observed = revoked.get(url);
       await mutate(url, async () => {
         if (revoked.get(url) !== observed) return;
         await (await storage.open(cacheName)).put(url, response.clone());
-        if (revoked.get(url) === observed) revoked.delete(url);
+        if (observed && revoked.get(url) === observed) observed.blocked = false;
       });
     }
     return response;
