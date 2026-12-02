@@ -8,7 +8,7 @@ const request = (value = url, init) => new Request(value, init);
 const response = (value, init) => new Response(value, init);
 function fixture() {
   const caches = new Map(), calls = [], deleted = [];
-  let failPut = false, failOpen = false, next = () => response('fresh');
+  let failPut = false, failOpen = false, failDelete = false, beforePut = async () => {}, next = () => response('fresh');
   const storage = {
     async open(name) {
       if (failOpen) throw Error('storage unavailable');
@@ -18,7 +18,12 @@ function fixture() {
         async match(key) { return entries.get(key)?.clone(); },
         async put(key, value) {
           if (failPut) throw Error('quota');
+          await beforePut();
           entries.set(key, value.clone());
+        },
+        async delete(key) {
+          if (failDelete) throw Error('delete unavailable');
+          return entries.delete(key);
         }
       };
     },
@@ -29,6 +34,8 @@ function fixture() {
   const kit = createPublicAssetCache(options);
   return {kit, options, caches, calls, deleted,
     failPut: () => { failPut = true; }, failOpen: () => { failOpen = true; },
+    failDelete: () => { failDelete = true; },
+    beforePut: value => { beforePut = value; },
     next: value => { next = value; }};
 }
 async function seed(f, name, value) {
@@ -112,4 +119,61 @@ test('unavailable cache does not stop the normal network response', async () => 
   const f = fixture();
   f.failOpen();
   assert.equal(await (await f.kit.handle(request(), 'cache-first')).text(), 'fresh');
+});
+
+for (const status of [401, 403, 404, 410]) {
+  test(`observed ${status} invalidates only the current asset and survives recreation`, async () => {
+    const f = fixture();
+    const other = createPublicAssetCache({...f.options, appId:'other'});
+    await seed(f, f.kit.cacheName, 'OLD');
+    await seed(f, other.cacheName, 'OTHER');
+    const own = await f.options.storage.open(f.kit.cacheName);
+    await own.put(scope + 'style.css', response('CSS'));
+    f.next(() => response('denied', {status}));
+    assert.equal((await f.kit.handle(request())).status, status);
+    assert.equal(await own.match(url), undefined);
+    assert.equal(await (await own.match(scope + 'style.css')).text(), 'CSS');
+    assert.equal(await (await other.handle(request(), 'cache-first')).text(), 'OTHER');
+    f.next(() => response('unavailable', {status:503}));
+    assert.equal((await f.kit.handle(request())).status, 503);
+    const recreated = createPublicAssetCache(f.options);
+    f.next(() => { throw Error('offline'); });
+    await assert.rejects(recreated.handle(request(), 'cache-first'), /offline/);
+    f.next(() => response('NEW'));
+    assert.equal(await (await f.kit.handle(request())).text(), 'NEW');
+    assert.equal(await (await f.kit.handle(request(), 'cache-first')).text(), 'NEW');
+  });
+}
+test('failed deletion cannot revive an invalidated copy within the instance', async () => {
+  const f = fixture();
+  await seed(f, f.kit.cacheName, 'OLD');
+  f.failDelete();
+  f.next(() => response('denied', {status:403}));
+  assert.equal((await f.kit.handle(request())).status, 403);
+  f.next(() => { throw Error('offline'); });
+  await assert.rejects(f.kit.handle(request(), 'cache-first'), /offline/);
+  f.next(() => response('NEW'));
+  assert.equal(await (await f.kit.handle(request())).text(), 'NEW');
+  assert.equal(await (await f.kit.handle(request(), 'cache-first')).text(), 'NEW');
+});
+test('a pending older cache write cannot outlive a later observed denial', async () => {
+  const f = fixture();
+  await seed(f, f.kit.cacheName, 'OLD');
+  let started, release;
+  const writing = new Promise(resolve => { started = resolve; });
+  const blocked = new Promise(resolve => { release = resolve; });
+  f.beforePut(async () => { started(); await blocked; });
+  f.next(() => response('EARLIER'));
+  const earlier = f.kit.handle(request());
+  await writing;
+  f.next(() => response('denied', {status:410}));
+  const denial = f.kit.handle(request());
+  await new Promise(resolve => setImmediate(resolve));
+  f.next(() => { throw Error('offline'); });
+  try {
+    await assert.rejects(f.kit.handle(request(), 'cache-first'), /offline/);
+  } finally { release(); }
+  await earlier;
+  assert.equal((await denial).status, 410);
+  assert.equal(await (await f.options.storage.open(f.kit.cacheName)).match(url), undefined);
 });
