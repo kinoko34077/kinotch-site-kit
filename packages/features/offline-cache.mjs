@@ -27,6 +27,16 @@ export function createPublicAssetCache({scope, appId, version, assets, storage =
     return url.href;
   }));
 
+  // Remember observed withdrawals even if the backing store cannot delete.
+  // Serialize only cache mutations for each URL, not the network requests.
+  const revoked = new Map(), mutations = new Map();
+  async function mutate(url, operation) {
+    const pending = (mutations.get(url) ?? Promise.resolve()).then(operation).catch(() => {});
+    mutations.set(url, pending);
+    try { await pending; }
+    finally { if (mutations.get(url) === pending) mutations.delete(url); }
+  }
+
   function usable(response) {
     return response?.status === 200 && !response.redirected &&
       ['basic', 'default'].includes(response.type) &&
@@ -35,17 +45,25 @@ export function createPublicAssetCache({scope, appId, version, assets, storage =
       (!response.headers.get('vary') || /^accept-encoding$/i.test(response.headers.get('vary').trim()));
   }
   async function read(url) {
+    if (revoked.get(url)?.blocked) return undefined;
     try {
       const cached = await (await storage.open(cacheName)).match(url);
-      return usable(cached) ? cached : undefined;
+      return !revoked.get(url)?.blocked && usable(cached) ? cached : undefined;
     } catch { return undefined; }
   }
   async function network(url) {
     // Public static bytes only: do not forward cookies, authorization, or redirects.
     const response = await fetcher(url, {credentials: 'omit', redirect: 'error', cache: 'no-store'});
-    if (usable(response)) {
-      try { await (await storage.open(cacheName)).put(url, response.clone()); }
-      catch { /* Cache failure must not hide a usable network response. */ }
+    if ([401, 403, 404, 410].includes(response.status)) {
+      revoked.set(url, {blocked: true});
+      await mutate(url, async () => { await (await storage.open(cacheName)).delete(url); });
+    } else if (usable(response)) {
+      const observed = revoked.get(url);
+      await mutate(url, async () => {
+        if (revoked.get(url) !== observed) return;
+        await (await storage.open(cacheName)).put(url, response.clone());
+        if (observed && revoked.get(url) === observed) observed.blocked = false;
+      });
     }
     return response;
   }

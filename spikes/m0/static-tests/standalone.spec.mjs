@@ -65,9 +65,9 @@ test('explicit offline-cache entry isolates real browser CacheStorage and retain
     const manifest=window.__staticFixture.manifest;
     const {createPublicAssetCache}=await import(new URL('./kit/'+manifest.entries['offline-cache'],location.href));
     const scope=new URL('./',location.href).href, url=new URL('index.html',scope).href;
-    let failure=false;
+    let status=200;
     const options={scope,appId:'static-offline-fixture',version:'v2',assets:['index.html'],
-      fetcher:async()=>failure?new Response('unavailable',{status:503}):
+      fetcher:async()=>status!==200?new Response('unavailable',{status}):
         new Response('GOOD',{headers:{vary:'Accept-Encoding'}})};
     const own=createPublicAssetCache(options);
     const other=createPublicAssetCache({...options,appId:'static-offline-other'});
@@ -76,18 +76,27 @@ test('explicit offline-cache entry isolates real browser CacheStorage and retain
       await (await caches.open(other.cacheName)).put(url,new Response('OTHER'));
       await (await caches.open(old.cacheName)).put(url,new Response('OLD'));
       const fresh=await (await own.handle(new Request(url))).text();
-      failure=true;
+      status=503;
       const fallback=await (await own.handle(new Request(url))).text();
       const cached=await (await own.handle(new Request(url),'cache-first')).text();
       const outOfScope=own.handle(new Request(new URL('../other/index.html',scope)))===null;
       await own.removeVersion('v1');
       const names=await caches.keys();
+      status=410;
+      const withdrawn=(await own.handle(new Request(url))).status;
+      const entryRemoved=!(await (await caches.open(own.cacheName)).match(url));
+      status=503;
+      const recreated=createPublicAssetCache(options);
+      const afterWithdrawal=(await recreated.handle(new Request(url),'cache-first')).status;
+      const otherBytes=await (await other.handle(new Request(url),'cache-first')).text();
       return {fresh,fallback,cached,outOfScope,oldRemoved:!names.includes(old.cacheName),
-        otherPreserved:names.includes(other.cacheName),ownPreserved:names.includes(own.cacheName)};
+        otherPreserved:names.includes(other.cacheName),ownPreserved:names.includes(own.cacheName),
+        withdrawn,entryRemoved,afterWithdrawal,otherBytes};
     } finally {
       await Promise.all([own,other,old].map(x=>caches.delete(x.cacheName)));
     }
   });
   expect(result).toEqual({fresh:'GOOD',fallback:'GOOD',cached:'GOOD',outOfScope:true,
-    oldRemoved:true,otherPreserved:true,ownPreserved:true});
+    oldRemoved:true,otherPreserved:true,ownPreserved:true,withdrawn:410,
+    entryRemoved:true,afterWithdrawal:503,otherBytes:'OTHER'});
 });
