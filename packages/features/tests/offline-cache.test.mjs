@@ -177,3 +177,22 @@ test('a pending older cache write cannot outlive a later observed denial', async
   assert.equal((await denial).status, 410);
   assert.equal(await (await f.options.storage.open(f.kit.cacheName)).match(url), undefined);
 });
+test('concurrent successful responses after withdrawal keep the latest observed usable response', async () => {
+  const f = fixture();
+  await seed(f, f.kit.cacheName, 'OLD');
+  f.next(() => response('denied', {status:410}));
+  assert.equal((await f.kit.handle(request())).status, 410);
+  let started, release;
+  const writing = new Promise(resolve => { started = resolve; });
+  const blocked = new Promise(resolve => { release = resolve; });
+  f.beforePut(async () => { started(); await blocked; });
+  f.next(() => response('FIRST'));
+  const first = f.kit.handle(request());
+  await writing;
+  f.next(() => response('SECOND'));
+  const second = f.kit.handle(request());
+  await new Promise(resolve => setImmediate(resolve));
+  release();
+  await Promise.all([first, second]);
+  assert.equal(await (await f.kit.handle(request(), 'cache-first')).text(), 'SECOND');
+});
