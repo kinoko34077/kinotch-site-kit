@@ -27,8 +27,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install pinned direct dependencies
-        run: npm install --no-audit --no-fund
+      - name: Install frozen dependencies
+        run: npm ci --no-audit --no-fund
       - name: Verify OSS identity
         run: |
           npm ls --depth=0
@@ -103,7 +103,7 @@ jobs:
         run: node scripts/check-published.mjs
       - name: Install test dependencies and browsers
         run: |
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npx playwright install chromium webkit --with-deps
       - name: Verify real live interactions in Chromium and desktop WebKit
         run: npm run test:e2e

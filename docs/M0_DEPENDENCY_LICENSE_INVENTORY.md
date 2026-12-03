@@ -1,5 +1,11 @@
 # M0/M4 Installed dependency metadata inventory — partial evidence
 
+## Frozen installation contract (2026-12-03)
+
+Each existing independent npm scope (`spikes/m0`, `packages/runtime`, `packages/features`, `packages/core`) commits an npm v3 lockfile. The existing workflows use `npm ci` directly; no preceding dependency re-resolution. The core lock is for its TypeScript verification tool; the existing three-scope license inventory remains scoped to the runtime/features/demo corpus. The report's legacy `lockfileCandidatesCommitted` field now checks exact HEAD bytes (false outside a verifiable checkout), and GitHub Actions rejects an uncommitted/mismatched lock. The existing artifact name `site-kit-transitive-lock-candidates` is retained for compatibility; it now archives tracked locks. This pins the installed dependency graph, not the platform/toolchain or all emitted artifact bytes. It does not settle NOTICE, SBOM, vulnerability, or formal release gates.
+
+The following October evidence and limitations are historical snapshots, not current lockfile status.
+
 Owner: [OSS/license #3](https://github.com/kinoko34077/kinotch-site-kit/issues/3), [release QA #9](https://github.com/kinoko34077/kinotch-site-kit/issues/9), [M4 distribution #8](https://github.com/kinoko34077/kinotch-site-kit/issues/8). Snapshot scope: actual CI-installed direct **and transitive** packages for `packages/runtime`, `packages/features`, and `spikes/m0`.
 
 The read-only audit `node packages/runtime/scripts/audit-dependency-metadata.mjs` runs **after** the CI's existing npm installs. It walks installed nested `node_modules`, records package name, version, `license` metadata, candidate root LICENSE/COPYING/NOTICE/THIRD_PARTY filenames, and **exact file SHA-256/byte lengths**. It does **not** copy source/notice contents into the audit JSON or claim that legal-text checks have passed. The resulting `packages/runtime/artifacts/dependency-license-report.json` is uploaded for 14 days as `site-kit-dependency-license-evidence` and prints a short summary.

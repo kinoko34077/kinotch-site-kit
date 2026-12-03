@@ -5,6 +5,7 @@
  */
 import {readFile,readdir,mkdir,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
 import {fingerprintNoticeFile,verifyLockfileMatchesInstalled} from './provenance-evidence.mjs';
 import {resolve,join,relative,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -65,21 +66,26 @@ records.sort((a,b)=>a.package.localeCompare(b.package)||a.version.localeCompare(
 const unique=[...new Map(records.map(x=>[x.package+'@'+x.version,x])).values()];
 const unresolved=unique.filter(x=>!x.licenseMetadataPresent||!x.noticePresent);
 const lockfileCandidates=[];
+let lockfileCandidatesCommitted=true;
 for(const scope of scopes){
   const path=resolve(root,scope,'package-lock.json');
   const bytes=await readFile(path);
+  // Preserve the report schema, but ground the committed flag in actual HEAD bytes.
+  const tracked=spawnSync('git',['show','HEAD:'+scope+'/package-lock.json'],{cwd:root,maxBuffer:4*1024*1024});
+  lockfileCandidatesCommitted &&= tracked.status===0 && Buffer.isBuffer(tracked.stdout) && tracked.stdout.equals(bytes);
   const lock=JSON.parse(bytes.toString('utf8'));
   const evidence=verifyLockfileMatchesInstalled(scope,lock,records.filter(x=>x.source===scope));
   evidence.sha256=createHash('sha256').update(bytes).digest('hex');
   lockfileCandidates.push(evidence);
   if(evidence.mismatches.length)throw new Error('Lockfile/install mismatch in '+scope+': '+JSON.stringify(evidence.mismatches.slice(0,5)));
 }
+if(process.env.GITHUB_ACTIONS==='true'&&!lockfileCandidatesCommitted)throw new Error('Dependency lockfiles do not match checked-out HEAD');
 const report={
   schema:'site-kit-dependency-metadata-audit.v1',
   status:'evidence-only, not legal license clearance, NOTICE text/SBOM or vulnerability scan',
   observedFrom:'CI-installed package.json metadata and common license/NOTICE filename candidates',
   scope:scopes,installedCopies:records.length,distinctNameVersions:unique.length,
-  lockfileCandidates,lockfileCandidatesCommitted:false,
+  lockfileCandidates,lockfileCandidatesCommitted,
   unknownLicenseMetadata:unique.filter(x=>!x.licenseMetadataPresent).length,
   withoutNoticeFilename:unique.filter(x=>!x.noticePresent).length,
   absentRootCount:absentRoots,unreadablePackageDirectories:unreadable,
@@ -89,7 +95,7 @@ const report={
     'A package.json license label does not establish compatibility or permissions.',
     'Root NOTICE/license file SHA-256 proves inspected file bytes existed; it does not prove their legal meaning or that complete notices ship with a consumer.',
     'Notices can live in bundled subdirectories or dependencies, or require attribution even when metadata is present.',
-    'Generated lockfile candidates are verified by same-run npm ci but NOT repository-committed; cross-run transitive reproducibility and actual NOTICE text audit remain open.',
+    'Frozen npm installs are checked against the installed metadata and HEAD lockfile bytes; NOTICE text, vulnerability review and cross-platform build equivalence remain open.',
     'This scan excludes non-installed optional platform packages and Vite-external/public remote resources.'
   ]
 };
