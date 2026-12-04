@@ -60,3 +60,29 @@ test('rejects invalid shapes, duplicate IDs, unbounded content and query abuse',
   assert.throws(()=>idx.query('a b c d e f g h i'),TypeError);
   assert.throws(()=>idx.query(4),TypeError);
 });
+
+test('bounded results retain ranking, ties and literal snippets at the full index size',()=>{
+  const docs=Array.from({length:512},(_,i)=>({
+    id:'doc-'+i,
+    title:i===511?'  ＴＨＥＭＥ  ':i===510?'Theme guide':'Page '+i,
+    text:'a'.repeat(60)+'Theme '+i+' '+ 'b'.repeat(160)
+  }));
+  const index=createLocalSearchIndex(docs);
+  const output=index.query('theme');
+  assert.deepEqual(output.map(r=>r.id),['doc-511','doc-510','doc-0','doc-1','doc-2','doc-3','doc-4','doc-5']);
+  for(const result of output) {
+    const source=docs.find(d=>d.id===result.id);
+    assert.equal(result.title,source.title.trim());
+    assert.equal(result.snippet,source.text.slice(26,156));
+    assert.ok(Object.isFrozen(result));
+  }
+  assert.deepEqual(index.query('theme',{limit:1}),output.slice(0,1));
+  assert.equal(index.query('theme 511')[0].id,'doc-511');
+  assert.deepEqual(index.query('theme no-match'),[]);
+});
+
+test('title-only matches retain the original leading snippet',()=>{
+  const text='literal <script> '+ 'x'.repeat(180);
+  const index=createLocalSearchIndex([{id:'only',title:'ＴＨＥＭＥ',text}]);
+  assert.deepEqual(index.query('theme'),[{id:'only',title:'ＴＨＥＭＥ',snippet:text.slice(0,130)}]);
+});
