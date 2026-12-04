@@ -43,14 +43,15 @@ export function createLocalSearchIndex(documents, { maxResults = 8 } = {}) {
         else if (item.normalizedTitle.includes(word)) score += 5;
         if (item.normalizedText.includes(word)) score += 1;
       }
-      // Snippets are text, never parsed as HTML.
-      const first = item.normalizedText.indexOf(words[0]);
-      const start = Math.max(0, first - 34);
-      const snippet = item.text.slice(start, start + 130);
-      matches.push({id:item.id,title:item.title,snippet,score,ordinal:i});
+      matches.push({item,score,ordinal:i});
     }
     matches.sort((a,b) => b.score-a.score || a.ordinal-b.ordinal);
-    return matches.slice(0,limit).map(({id,title,snippet}) => Object.freeze({id,title,snippet}));
+    return matches.slice(0,limit).map(({item}) => {
+      // Only returned results need snippets. They remain literal text.
+      const first = item.normalizedText.indexOf(words[0]);
+      const start = Math.max(0, first - 34);
+      return Object.freeze({id:item.id,title:item.title,snippet:item.text.slice(start, start + 130)});
+    });
   }
   return Object.freeze({size:entries.length,query});
 }
