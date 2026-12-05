@@ -70,15 +70,20 @@ function routesOf(input) {
     return { id, path, title, parent, nav: r.nav !== false };
   });
   const byId = new Map(routes.map(r => [r.id, r]));
+  const verified = new Set();
   for (const route of routes) {
-    const visited = new Set([route.id]);
-    let parent = route.parent;
-    while (parent !== null) {
-      if (!byId.has(parent)) throw new TypeError('route parent not found: ' + parent);
-      if (visited.has(parent)) throw new TypeError('cyclic route parent chain: ' + route.id);
-      visited.add(parent);
-      parent = byId.get(parent).parent;
+    if (verified.has(route.id)) continue;
+    const visited = new Set();
+    let current = route;
+    while (!verified.has(current.id)) {
+      if (visited.has(current.id)) throw new TypeError('cyclic route parent chain: ' + route.id);
+      visited.add(current.id);
+      if (current.parent === null) break;
+      const parent = byId.get(current.parent);
+      if (!parent) throw new TypeError('route parent not found: ' + current.parent);
+      current = parent;
     }
+    for (const id of visited) verified.add(id);
   }
   return routes;
 }
@@ -148,11 +153,14 @@ export function createSiteDefinition(input, options = {}) {
 function byId(definition, id) {
   return definition.routes.find(route => route.id === id);
 }
+function resolvedRouteUrl(definition, route) {
+  // A route is site-root-relative; prepend the verified hosting path without doubling slashes.
+  return definition.basePath + route.path.slice(1);
+}
 export function routeUrl(definition, id) {
   const route = byId(definition, id);
   if (!route) throw new RangeError('unknown route id: ' + id);
-  // A route is site-root-relative; prepend the verified hosting path without doubling slashes.
-  return definition.basePath + route.path.slice(1);
+  return resolvedRouteUrl(definition, route);
 }
 export function breadcrumbs(definition, id) {
   const target = byId(definition, id);
@@ -160,14 +168,14 @@ export function breadcrumbs(definition, id) {
   const nodes = [];
   let current = target;
   while (current) {
-    nodes.unshift({ id: current.id, title: current.title, url: routeUrl(definition, current.id) });
+    nodes.push({ id: current.id, title: current.title, url: resolvedRouteUrl(definition, current) });
     current = current.parent ? byId(definition, current.parent) : null;
   }
-  return nodes;
+  return nodes.reverse();
 }
 export function navigation(definition) {
   return definition.routes.filter(route => route.nav).map(route => ({
-    id: route.id, title: route.title, url: routeUrl(definition, route.id)
+    id: route.id, title: route.title, url: resolvedRouteUrl(definition, route)
   }));
 }
 export function featureEnabled(definition, id) {
