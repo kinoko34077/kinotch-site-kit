@@ -30,7 +30,7 @@ Authority: user instruction 2026-10-19, owning [#32](https://github.com/kinoko34
 | `media` | video/audio playback, captions, playback speed, accessible transport, focus | Portfolio/audio/video sites | No surprise autoplay or disabled controls |
 | `data` | list filtering/sort/page/virtualization, chart/table/clipboard, selection | Dashboards/catalogs | Accessible nonvisual fallback and deterministic state |
 | `storage` | ephemeral/session/IndexedDB adapters, migrations, restore, optional cache | Local-first apps | Versioned schema, explicit quotas, no opaque cloud writes |
-| `app-icons` (build-only) | [APP_ICON_CONTRACT.md](APP_ICON_CONTRACT.md), favicon, Apple touch PNG, manifest icon registration | All public web app icon settings (mandatory); equivalent existing implementation allowed | Static build metadata, app-owned identity/assets, no runtime, no SW activation |
+| `app-icons` (build-only) | [APP_ICON_CONTRACT.md](APP_ICON_CONTRACT.md), favicon, Apple touch PNG, manifest icons, share preview og:image | All public web app icon settings (mandatory); equivalent existing implementation allowed | Static build metadata, app-owned identity/assets, no runtime, no SW activation |
 | `offline` | safe service worker/cache, update prompts, retry | PWA offline if useful | Explicit opt-in/versioned rollback; no universal offline activation |
 | `auth-bridge` | credential-provider UI states and capability interfaces | Sites with private accounts | Existing auth provider owns secrets, permissions, MFA |
 | `privacy-bridge` | cookie/consent/analytics settings, export/delete flow hooks | Only if actual processing | No unreviewed legal statements; no implicit telemetry |
