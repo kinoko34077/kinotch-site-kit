@@ -88,3 +88,7 @@ Fixed headers, consent banners, auth/account services, payments, push, PWA and a
 Performance and maintainability are first-class implementation acceptance goals **alongside** usability, capability breadth and portability, not a feature to postpone until all modules exist. Apply independent ESM entrypoints, dynamic opt-in loading, verifiable tree-shaking, isolated vendor adapters, version-pinned builds, automated per-chunk raw/gzip/Brotli cost reports, runtime latency/heap/CLS measurements, and failure/recovery tests. Zero cost for disabled modules means **not evaluated or loaded at startup**, not that a large library repository has no source files. Avoid premature numeric field-performance claims from simulated browsers.
 
 Latest module inventory, OSS choices and layered gates: [MODULAR_CAPABILITY_CATALOG.md](MODULAR_CAPABILITY_CATALOG.md), owner [#32](https://github.com/kinoko34077/kinotch-site-kit/issues/32). This policy broadens the intended *library availability*, **not** implicit deployment/publishing, security changes, paid services, or acceptance status for individual features.
+
+
+## アプリアイコン共通必須契約（2026-12-05 利用者決定）
+公開Webアプリの正式アイコンを新規設定・刷新する場合、favicon/Hubに留めず、iOSホーム画面・Web App Manifestも同一図案の資産と登録で成立させる。詳細と共通ビルド時実装は [APP_ICON_CONTRACT.md](APP_ICON_CONTRACT.md) を正本とする。既存同等実装は契約充足を検証して維持し、SW・オフライン・権限・新規公開範囲の有効化は要求しない。

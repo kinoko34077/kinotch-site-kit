@@ -1,0 +1,34 @@
+{
+  "apps": [
+    {
+      "entry": "index.html",
+      "svg": "icon.svg",
+      "touch": "apple-touch-icon.png",
+      "png192": "icon-192.png",
+      "png512": "icon-512.png",
+      "manifest": "manifest.webmanifest",
+      "createManifest": {
+        "name": "Site Kit Vanilla JS",
+        "short_name": "Site Kit Vanilla JS",
+        "start_url": "./index.html",
+        "scope": "./",
+        "display": "standalone"
+      }
+    },
+    {
+      "entry": "react.html",
+      "svg": "react-icon.svg",
+      "touch": "react-apple-touch-icon.png",
+      "png192": "react-icon-192.png",
+      "png512": "react-icon-512.png",
+      "manifest": "react-manifest.webmanifest",
+      "createManifest": {
+        "name": "Site Kit React",
+        "short_name": "Site Kit React",
+        "start_url": "./react.html",
+        "scope": "./",
+        "display": "standalone"
+      }
+    }
+  ]
+}

@@ -12,3 +12,5 @@
 Native tests: `node --test packages/features/tests/*.test.mjs`
 
 **Not yet a released library, approved license bundle, or consumer rollout.** Tests and Pages demos may validate a bounded slice; core M0 physical device, full keyboard layout, bundle/SSR and old Safari acceptance remain open.
+
+- `app-icons.mjs` — **必須のビルド時アイコン登録・整合検証**。ブラウザへの実行時importは不要。`node packages/features/app-icons.mjs apply|verify OUTPUT_ROOT CONFIG_JSON`。仕様・利用方法は [APP_ICON_CONTRACT.md](../../docs/APP_ICON_CONTRACT.md)。
