@@ -91,4 +91,4 @@ Latest module inventory, OSS choices and layered gates: [MODULAR_CAPABILITY_CATA
 
 
 ## アプリアイコン共通必須契約（2026-12-05 利用者決定）
-公開Webアプリの正式アイコンを新規設定・刷新する場合、favicon/Hubに留めず、iOSホーム画面・Web App Manifestも同一図案の資産と登録で成立させる。詳細と共通ビルド時実装は [APP_ICON_CONTRACT.md](APP_ICON_CONTRACT.md) を正本とする。既存同等実装は契約充足を検証して維持し、SW・オフライン・権限・新規公開範囲の有効化は要求しない。
+公開Webアプリの正式アイコンを新規設定・刷新する場合、favicon/Hubに留めず、iOSホーム画面・Web App Manifest・共有プレビュー（既存512px PNGのog:image指定）も同一図案の資産と登録で成立させる。詳細と共通ビルド時実装は [APP_ICON_CONTRACT.md](APP_ICON_CONTRACT.md) を正本とする。既存同等実装は契約充足を検証して維持し、SW・オフライン・権限・新規公開範囲の有効化は要求しない。

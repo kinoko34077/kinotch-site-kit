@@ -43,8 +43,23 @@ function checkedApp(a) {
   }
   return a;
 }
+// The deploy root is explicit: link previews are fetched outside the page's
+// navigation context. Never guess the public origin from a build directory.
+function checkedPublicBase(value) {
+  let url;
+  try { url = new URL(value); } catch { fail('Public base must be an absolute HTTPS directory URL'); }
+  if (typeof value !== 'string' || url.protocol !== 'https:' || url.username || url.password ||
+      /[?#]/.test(value) || url.href !== value || !url.pathname.endsWith('/') ||
+      (url.pathname !== '/' && !pathPattern.test(url.pathname.slice(1,-1)))) fail('Public base must be an absolute HTTPS directory URL');
+  return url;
+}
+export function shareImageUrl(a, publicBaseUrl) {
+  checkedApp(a);
+  return new URL(a.png512, checkedPublicBase(publicBaseUrl)).href;
+}
 export function validateConfig(config) {
-  if (!object(config) || Object.keys(config).some(k=>k!=='apps') || !Array.isArray(config.apps) || !config.apps.length) fail('apps array required');
+  if (!object(config) || Object.keys(config).some(k=>!['apps','publicBaseUrl'].includes(k)) || !Array.isArray(config.apps) || !config.apps.length) fail('apps array required');
+  checkedPublicBase(config.publicBaseUrl);
   const entries=new Set(), manifests=new Set(), assets=new Set();
   for (const a of config.apps.map(checkedApp)) {
     if(entries.has(a.entry)||manifests.has(a.manifest)||assets.has(a.entry)||assets.has(a.manifest)) fail('Conflicting app entry/manifest');
@@ -53,12 +68,13 @@ export function validateConfig(config) {
   }
   return config.apps;
 }
-export function iconLinks(a) {
+export function iconLinks(a, publicBaseUrl) {
   checkedApp(a);
   return [
     '<link rel="icon" type="image/svg+xml" href="'+href(a.entry,a.svg)+'">',
     '<link rel="apple-touch-icon" sizes="180x180" href="'+href(a.entry,a.touch)+'">',
     '<link rel="manifest" href="'+href(a.entry,a.manifest)+'">',
+    '<meta property="og:image" content="'+shareImageUrl(a,publicBaseUrl)+'">',
   ];
 }
 export function manifestWithIcons(a, existing) {
@@ -81,21 +97,26 @@ export function manifestWithIcons(a, existing) {
   ];
   return {...old,icons:[...icons,...retained]};
 }
-export function htmlWithIcons(a, html) {
+export function htmlWithIcons(a, html, publicBaseUrl) {
   checkedApp(a);
   const heads=[...html.matchAll(/<head\b[^>]*>[\s\S]*?<\/head\s*>/gi)];
   if(heads.length!==1) fail('Exactly one static head required: '+a.entry);
   const h=heads[0][0];
   const count=(s,part)=>s.split(part).length-1;
   let head=h;
-  if(count(h,marker)===1 && !h.includes(start) && !h.includes(end)) head=h.replace(marker,start+'\n'+iconLinks(a).join('\n')+'\n'+end);
-  else if(count(h,start)===1 && count(h,end)===1 && h.indexOf(start)<h.indexOf(end) && !h.includes(marker)) head=h.slice(0,h.indexOf(start))+start+'\n'+iconLinks(a).join('\n')+'\n'+end+h.slice(h.indexOf(end)+end.length);
+  if(count(h,marker)===1 && !h.includes(start) && !h.includes(end)) head=h.replace(marker,start+'\n'+iconLinks(a,publicBaseUrl).join('\n')+'\n'+end);
+  else if(count(h,start)===1 && count(h,end)===1 && h.indexOf(start)<h.indexOf(end) && !h.includes(marker)) head=h.slice(0,h.indexOf(start))+start+'\n'+iconLinks(a,publicBaseUrl).join('\n')+'\n'+end+h.slice(h.indexOf(end)+end.length);
   else fail('Explicit app icon marker/block required: '+a.entry);
   // Never rewrite or silently accept conflicting owner links outside the block.
   const outside=head.slice(0,head.indexOf(start))+head.slice(head.indexOf(end)+end.length);
   for(const tag of outside.replace(/<!--[\s\S]*?-->/g,'').matchAll(/<link\b[^>]*>/gi)) {
     const rel=tag[0].match(/\brel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
     if(rel && (rel[1]??rel[2]??rel[3]).toLowerCase().split(/\s+/).some(x=>['icon','apple-touch-icon','apple-touch-icon-precomposed','manifest'].includes(x))) fail('Conflicting existing icon/manifest link: '+a.entry);
+  }
+  for (const tag of outside.replace(/<!--[\s\S]*?-->/g,'').matchAll(/<meta\b[^>]*>/gi)) {
+    for (const attr of tag[0].matchAll(/\s(?:property|name)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
+      if (/^og:image(?::|$)/i.test((attr[1]??attr[2]??attr[3]).trim())) fail('Conflicting existing share image metadata: '+a.entry);
+    }
   }
   if (/<base\b/i.test(outside)) fail('Explicit base element requires host adapter: '+a.entry);
   return html.slice(0,heads[0].index)+head+html.slice(heads[0].index+h.length);
@@ -126,7 +147,7 @@ export async function processAppIcons(directory,config,{verify=false}={}) {
     const mp=await contained(root,a.manifest,!verify && own(a,'createManifest'));
     let original; try{original=await readFile(mp,'utf8');}catch(e){if(e.code!=='ENOENT')throw e;}
     const manifest=manifestWithIcons(a,original===undefined?undefined:JSON.parse(original));
-    const nextHtml=htmlWithIcons(a,html), nextManifest=JSON.stringify(manifest,null,2)+'\n';
+    const nextHtml=htmlWithIcons(a,html,config.publicBaseUrl), nextManifest=JSON.stringify(manifest,null,2)+'\n';
     if(verify) {if(nextHtml!==html||nextManifest!==original) fail('Icon metadata out of sync: '+a.entry);}
     else changes.push([hp,html,nextHtml],[mp,original,nextManifest]);
   }
