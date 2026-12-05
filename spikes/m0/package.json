@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 4179",
-    "build": "vite build",
+    "build": "vite build && node ../../packages/features/app-icons.mjs apply dist app-icons.json && node ../../packages/features/app-icons.mjs verify dist app-icons.json",
     "test:e2e": "playwright test",
     "check:syntax": "node --check src/vanilla.js && node --check src/react.jsx"
   },
