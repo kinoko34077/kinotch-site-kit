@@ -161,3 +161,45 @@ test('bad adapter result gets bounded cleanup and does not mark mounted', () => 
   assert.equal(ctl.isMounted, false);
   ctl.dispose();
 });
+
+test('route validation walks each parent edge at most once, including forward references', () => {
+  const count = 512;
+  const routes = Array.from({length:count}, (_,i)=>({
+    id:'route-'+i, path:'/route-'+i, title:'Route '+i,
+    ...(i ? {parent:'route-'+(i-1)} : {})
+  })).reverse();
+  const get = Map.prototype.get;
+  let parentLookups=0, definition;
+  try {
+    Map.prototype.get=function(key){
+      if(typeof key==='string'&&key.startsWith('route-'))parentLookups++;
+      return get.call(this,key);
+    };
+    definition=createSiteDefinition({id:'test',name:'Test',routes});
+  } finally {Map.prototype.get=get;}
+  assert.equal(parentLookups,count-1);
+  assert.deepEqual(definition.routes.map(r=>r.id),routes.map(r=>r.id));
+  // Verified ancestor reuse must not hide errors in a separate component.
+  const independent={id:'other',path:'/other',title:'Other'};
+  assert.throws(()=>createSiteDefinition({id:'test',name:'Test',routes:[...routes,
+    {...independent,parent:'missing'}]}),/route parent not found: missing/);
+  assert.throws(()=>createSiteDefinition({id:'test',name:'Test',routes:[...routes,
+    {...independent,parent:'cycle'}, {id:'cycle',path:'/cycle',title:'Cycle',parent:'other'}]}),/cyclic route parent chain: other/);
+  assert.equal(createSiteDefinition({id:'test',name:'Test',routes:[...routes,independent]}).routes.length,count+1);
+});
+
+test('navigation and breadcrumbs reuse route objects already resolved',()=>{
+  const d=createSiteDefinition(input());
+  const find=Array.prototype.find;
+  let calls=0,nav,crumbs;
+  try {
+    Array.prototype.find=function(...args){if(this===d.routes)calls++;return find.apply(this,args);};
+    nav=navigation(d);
+    assert.equal(calls,0);
+    crumbs=breadcrumbs(d,'private-demo');
+    assert.equal(calls,3);
+  } finally {Array.prototype.find=find;}
+  assert.deepEqual(nav,[{id:'home',title:'ホーム',url:'/kinotch-site-kit/'},
+    {id:'help',title:'ヘルプ',url:'/kinotch-site-kit/help'}]);
+  assert.deepEqual(crumbs,[...nav,{id:'private-demo',title:'内部',url:'/kinotch-site-kit/internal'}]);
+});
