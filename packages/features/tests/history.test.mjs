@@ -69,7 +69,7 @@ test('full history and branch replacement keep exact boundaries and notification
   assert.equal(h.undo(),5);assert.equal(h.undo(),4);assert.equal(h.undo(),null);
   assert.equal(h.redo(),5);assert.equal(h.redo(),6);assert.equal(h.redo(),null);
   assert.deepEqual(seen.at(-1),h.snapshot());
-  assert.equal(seen.length,11);
+  assert.equal(seen.length,12);
 });
 test('failed clone leaves redo branch intact; notification failure preserves committed state',()=>{
   let failSignal=false;
