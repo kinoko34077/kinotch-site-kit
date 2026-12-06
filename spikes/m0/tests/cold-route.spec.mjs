@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {mkdir,writeFile} from 'node:fs/promises';
 
 // This is a cold *browser-lab* request inventory for the deployed Pages fixture.
 // Measure each route independently in a fresh isolated Playwright browser context.
@@ -69,8 +70,10 @@ for (const route of [
       startupScriptCssBytes:summary.startupScriptPlusCssBytes,
       externallyRequestedOrigins:summary.externalOrigins.length
     }));
-    await testInfo.attach('cold-route-'+route.name+'-'+testInfo.project.name,{
-      body:Buffer.from(JSON.stringify(summary,null,2)+'\n'),contentType:'application/json'
-    });
+    const artifactName='cold-route-'+route.name+'-'+testInfo.project.name;
+    const artifactPath=testInfo.outputPath(artifactName+'.json');
+    await mkdir(testInfo.outputDir,{recursive:true});
+    await writeFile(artifactPath,JSON.stringify(summary,null,2)+'\n');
+    await testInfo.attach(artifactName,{path:artifactPath,contentType:'application/json'});
   });
 }
