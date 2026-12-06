@@ -108,18 +108,16 @@ export function createActionRegistry({ actions, target, storage, storageKey = 's
     const combo = eventShortcut(event);
     if (!combo) return;
     const focusedEditable = editable(event);
-    const matches = [];
     for (const [id, shortcut] of assigned) {
+      if (shortcut !== combo) continue;
       const a = map.get(id);
-      if (shortcut !== combo || (a.scope !== 'global' && !scopes.has(a.scope)) ||
+      if ((a.scope !== 'global' && !scopes.has(a.scope)) ||
           (focusedEditable && !a.allowInEditable)) continue;
-      matches.push(a);
+      // Global conflicts are rejected; equal scoped bindings keep registration order.
+      event.preventDefault?.();
+      a.run({ id: a.id, shortcut: combo, trigger: 'keyboard' });
+      return;
     }
-    matches.sort((a, b) => (a.scope === 'global') - (b.scope === 'global'));
-    const chosen = matches[0];
-    if (!chosen) return;
-    event.preventDefault?.();
-    chosen.run({ id: chosen.id, shortcut: combo, trigger: 'keyboard' });
   }
   target.addEventListener('keydown', handle);
   const api = {
