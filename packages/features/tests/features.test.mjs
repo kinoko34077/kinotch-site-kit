@@ -132,3 +132,55 @@ test('legal page requires authored text and exposes review warning; default miss
     [{id:'help',kind:'help',title:'P',enabled:true,content:'x',script:'unsafe'}]
   ]) assert.throws(()=>createPageRegistry(list),TypeError);
 });
+
+test('shared scoped shortcut executes first eligible registration, including editable fallback', () => {
+  const target = new FakeEvents(), fired = [];
+  const actions = [
+    {id:'global',title:'Global',defaultShortcut:'Alt+Shift+G'},
+    {id:'first',title:'First',scope:'page',defaultShortcut:'Alt+Shift+H'},
+    {id:'second',title:'Second',scope:'dialog',defaultShortcut:'Alt+Shift+H',allowInEditable:true},
+    {id:'third',title:'Third',scope:'panel',defaultShortcut:'Alt+Shift+H',allowInEditable:true}
+  ].map(a=>({...a,run:c=>fired.push(c)}));
+  const r=createActionRegistry({target,actions});
+  assert.equal(target.press('h'),false);
+  r.setScopes(['panel','dialog','page']);
+  assert.equal(target.press('h'),true);
+  assert.deepEqual(fired.pop(),{id:'first',shortcut:'Alt+Shift+H',trigger:'keyboard'});
+  assert.equal(target.press('h',{target:{tagName:'INPUT'}}),true);
+  assert.equal(fired.pop().id,'second');
+  r.setScopes(['panel']);
+  assert.equal(target.press('h'),true);
+  assert.equal(fired.pop().id,'third');
+  assert.equal(target.press('g'),true);
+  assert.equal(fired.pop().id,'global');
+  assert.throws(()=>r.bind('global','Alt+Shift+H'),/conflict/);
+  assert.throws(()=>r.bind('first','Alt+Shift+G'),/conflict/);
+  r.setScopes(['page','dialog','panel']);
+  r.unbind('first');
+  assert.equal(target.press('h'),true);
+  assert.equal(fired.pop().id,'second');
+  r.reset('first');
+  assert.equal(target.press('h'),true);
+  assert.equal(fired.pop().id,'first');
+  r.dispose();
+});
+test('restored binding conflicts and resetAll retain the dispatch ordering', () => {
+  const target=new FakeEvents(), fired=[];
+  const storage={getItem:()=>JSON.stringify({version:1,bindings:{global:'Alt+Shift+H',first:'Alt+Shift+J',second:'Alt+Shift+J'}}),setItem(){}};
+  const actions=[
+    {id:'global',title:'Global',defaultShortcut:'Alt+Shift+G'},
+    {id:'first',title:'First',scope:'page',defaultShortcut:'Alt+Shift+H'},
+    {id:'second',title:'Second',scope:'dialog',defaultShortcut:'Alt+Shift+H'}
+  ].map(a=>({...a,run:c=>fired.push(c.id)}));
+  const r=createActionRegistry({target,actions,storage});
+  r.setScopes(['dialog','page']);
+  assert.equal(r.get('global'),'Alt+Shift+G');
+  assert.equal(target.press('j'),true);
+  assert.equal(fired.pop(),'first');
+  assert.equal(target.press('h'),false);
+  r.resetAll();
+  assert.equal(target.press('j'),false);
+  assert.equal(target.press('h'),true);
+  assert.equal(fired.pop(),'first');
+  r.dispose();
+});
