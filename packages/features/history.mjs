@@ -30,10 +30,9 @@ export function createHistory(initialState, {limit=50, clone=cloneValue, onChang
     commit(next){
       open();const copied=clone(next);
       // Commit cloned state atomically; undo branch truncation occurs only on success.
-      const kept=timeline.slice(0,current+1);
-      kept.push(copied);
-      if(kept.length>limit)kept.splice(0,kept.length-limit);
-      timeline=kept; current=kept.length-1;
+      if(timeline.length>current+1)timeline.length=current+1;
+      if(timeline.length===limit)timeline.shift();
+      timeline.push(copied);current=timeline.length-1;
       signal();return api.value();
     },
     undo(){
