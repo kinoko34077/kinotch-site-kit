@@ -237,7 +237,8 @@ export function createSiteController(input, options = {}) {
     },
     dispose() {
       if (disposed) return;
-      try { controller.unmount(); } finally { watchers.clear(); disposed = true; }
+      disposed = true;
+      try { controller.unmount(); } finally { watchers.clear(); }
     }
   };
   return controller;
