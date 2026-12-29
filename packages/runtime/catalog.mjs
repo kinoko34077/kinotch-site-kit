@@ -46,8 +46,9 @@ export function createFeatureCatalog({loaders = standardFeatureLoaders} = {}) {
         fulfilled.set(id, module);
         inFlight.delete(id);
         return module;
-      }, error => {
-        // Import/load failures must remain retryable and must not poison other modules.
+      })
+      .catch(error => {
+        // Import/load and validation failures must remain retryable and must not poison other modules.
         inFlight.delete(id);
         throw error;
       });
