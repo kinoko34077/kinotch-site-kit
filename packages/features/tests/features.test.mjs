@@ -164,7 +164,7 @@ test('shared scoped shortcut executes first eligible registration, including edi
   assert.equal(fired.pop().id,'first');
   r.dispose();
 });
-test('restored binding conflicts and resetAll retain the dispatch ordering', () => {
+test('restored legal final handoff and resetAll retain the dispatch ordering', () => {
   const target=new FakeEvents(), fired=[];
   const storage={getItem:()=>JSON.stringify({version:1,bindings:{global:'Alt+Shift+H',first:'Alt+Shift+J',second:'Alt+Shift+J'}}),setItem(){}};
   const actions=[
@@ -174,13 +174,84 @@ test('restored binding conflicts and resetAll retain the dispatch ordering', () 
   ].map(a=>({...a,run:c=>fired.push(c.id)}));
   const r=createActionRegistry({target,actions,storage});
   r.setScopes(['dialog','page']);
-  assert.equal(r.get('global'),'Alt+Shift+G');
+  assert.equal(r.get('global'),'Alt+Shift+H');
   assert.equal(target.press('j'),true);
   assert.equal(fired.pop(),'first');
-  assert.equal(target.press('h'),false);
+  assert.equal(target.press('h'),true);
+  assert.equal(fired.pop(),'global');
   r.resetAll();
   assert.equal(target.press('j'),false);
   assert.equal(target.press('h'),true);
   assert.equal(fired.pop(),'first');
   r.dispose();
+});
+
+test('persisted valid swap restores both bindings instead of reverting to defaults', () => {
+  const backing=new Map();
+  const storage={getItem:k=>backing.get(k)??null,setItem:(k,v)=>backing.set(k,v)};
+  const first=createActionRegistry({target:new FakeEvents(),actions:descriptors(),storage});
+  first.unbind('nav:help');
+  first.bind('nav:about','Alt+Shift+H');
+  first.bind('nav:help','Alt+Shift+A');
+  first.dispose();
+  const target=new FakeEvents(), fired=[];
+  const second=createActionRegistry({target,actions:descriptors(({id})=>fired.push(id)),storage});
+  assert.equal(second.get('nav:help'),'Alt+Shift+A');
+  assert.equal(second.get('nav:about'),'Alt+Shift+H');
+  assert.equal(second.storageStatus,'loaded');
+  second.setScopes(['page']);
+  assert.equal(target.press('a'),true);
+  assert.equal(target.press('h'),true);
+  assert.deepEqual(fired,['nav:help','nav:about']);
+  second.dispose();
+});
+
+test('valid persisted three-way cycle restores independent of default registration order', () => {
+  let writes=0;
+  const storage={getItem:()=>JSON.stringify({version:1,bindings:{a:'Alt+Shift+B',b:'Alt+Shift+C',c:'Alt+Shift+A'}}),setItem(){writes++;throw Error('restore must not write');}};
+  const actions=['c','a','b'].map(id=>({id,title:id,defaultShortcut:'Alt+Shift+'+id.toUpperCase(),run(){}}));
+  let publishes=0;
+  const reg=createActionRegistry({target:new FakeEvents(),actions,storage,onChange:()=>publishes++});
+  assert.equal(reg.get('a'),'Alt+Shift+B');
+  assert.equal(reg.get('b'),'Alt+Shift+C');
+  assert.equal(reg.get('c'),'Alt+Shift+A');
+  assert.equal(reg.storageStatus,'loaded');
+  assert.equal(publishes,0);
+  assert.equal(writes,0);
+  reg.dispose();
+});
+
+test('actual conflicting saved snapshot preserves the existing safe per-action fallback', () => {
+  const target=new FakeEvents(), fired=[];
+  let writes=0;
+  const storage={getItem:()=>JSON.stringify({version:1,bindings:{global:'Alt+Shift+H',first:'Alt+Shift+H',second:'Alt+Shift+J'}}),setItem(){writes++;throw Error('restore must not write');}};
+  const actions=[
+    {id:'global',title:'Global',defaultShortcut:'Alt+Shift+G'},
+    {id:'first',title:'First',scope:'page',defaultShortcut:'Alt+Shift+H'},
+    {id:'second',title:'Second',scope:'dialog',defaultShortcut:'Alt+Shift+H'}
+  ].map(a=>({...a,run:c=>fired.push(c.id)}));
+  const reg=createActionRegistry({target,actions,storage});
+  assert.equal(writes,0);
+  assert.equal(reg.get('global'),'Alt+Shift+G');
+  assert.equal(reg.get('first'),'Alt+Shift+H');
+  assert.equal(reg.get('second'),'Alt+Shift+J');
+  reg.setScopes(['page','dialog']);
+  assert.equal(target.press('h'),true);
+  assert.equal(fired.pop(),'first');
+  assert.equal(target.press('j'),true);
+  assert.equal(fired.pop(),'second');
+  assert.equal(target.press('g'),true);
+  assert.equal(fired.pop(),'global');
+  assert.equal(reg.storageStatus,'loaded');
+  reg.dispose();
+});
+
+test('unknown saved version leaves defaults and preserves loaded storage status without writes', () => {
+  let writes=0;
+  const storage={getItem:()=>JSON.stringify({version:9,bindings:{'nav:help':'Alt+Shift+N'}}),setItem(){writes++;}};
+  const reg=createActionRegistry({target:new FakeEvents(),actions:descriptors(),storage});
+  assert.equal(reg.get('nav:help'),'Alt+Shift+H');
+  assert.equal(reg.storageStatus,'loaded');
+  assert.equal(writes,0);
+  reg.dispose();
 });

@@ -68,10 +68,10 @@ export function createActionRegistry({ actions, target, storage, storageKey = 's
     map.set(a.id, desc);
     assigned.set(a.id, shortcut);
   }
-  function collides(id, combo) {
+  function collides(id, combo, bindings = assigned) {
     if (!combo) return null;
     const self = map.get(id);
-    for (const [other, current] of assigned) {
+    for (const [other, current] of bindings) {
       if (other === id || current !== combo) continue;
       const rhs = map.get(other);
       if (rhs.scope === self.scope || rhs.scope === 'global' || self.scope === 'global') return other;
@@ -157,12 +157,21 @@ export function createActionRegistry({ actions, target, storage, storageKey = 's
     try {
       const data = JSON.parse(storage.getItem(storageKey) ?? 'null');
       if (data?.version === 1 && isPlain(data.bindings)) {
+        const updates = [];
+        const candidate = new Map(assigned);
         for (const [id, combo] of Object.entries(data.bindings)) {
           if (!map.has(id) || !(combo === null || typeof combo === 'string')) continue;
           try {
             const normalized = combo === null ? null : normalizeShortcut(combo);
-            if (!collides(id, normalized)) assigned.set(id, normalized);
+            updates.push([id, normalized]);
+            candidate.set(id, normalized);
           } catch { /* invalid/stale user settings ignored per action */ }
+        }
+        // Validate the final state, not its transient reconstruction order.
+        // An actual conflicting snapshot still uses the existing per-action fallback.
+        const valid = [...candidate].every(([id, combo]) => !collides(id, combo, candidate));
+        for (const [id, combo] of updates) {
+          if (valid || !collides(id, combo)) assigned.set(id, combo);
         }
       }
       storageStatus = 'loaded';
