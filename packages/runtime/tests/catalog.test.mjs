@@ -41,6 +41,24 @@ test('failed feature loads can be retried without interfering with other modules
   assert.equal((await c.load('flaky')).ready,true);
   assert.equal(count,2);
 });
+test('invalid resolved module releases the failed in-flight entry for retry',async()=>{
+  let invoked=0;
+  const c=createFeatureCatalog({loaders:{
+    flaky:()=>++invoked===1 ? null : {ready:true},
+    safe:()=>({ok:true})
+  }});
+  const a=c.load('flaky'), b=c.load('flaky');
+  assert.equal(a,b);
+  await Promise.all([assert.rejects(a,/must resolve to an ES module namespace/),
+    assert.rejects(b,/must resolve to an ES module namespace/)]);
+  assert.equal(c.loaded('flaky'),false);
+  assert.equal((await c.load('safe')).ok,true);
+  const retry=c.load('flaky'), concurrentRetry=c.load('flaky');
+  assert.equal(retry,concurrentRetry);
+  assert.equal((await retry).ready,true);
+  assert.equal(c.loaded('flaky'),true);
+  assert.equal(invoked,2);
+});
 test('unknown IDs fail atomically before any loader work',async()=>{
   let calls=0;
   const c=createFeatureCatalog({loaders:{known:()=>{calls++;return null;}}});
